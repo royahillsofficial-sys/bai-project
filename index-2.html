@@ -1308,11 +1308,11 @@ const PROPS=[
 /* State */
 const S={
   user:null, filerEdit:{},
-  bl:{act:'renew', method:'account', biz:null, found:null, nvSent:null, receipts:{}, extra:[], entry:'sign', idMethod:'email', otp:false},
+  bl:{act:'renew', method:'account', biz:null, found:null, nvSent:null, receipts:{}, extra:[], entry:'sign', idMethod:'email', otp:false, forceAccess:false},
   na:{step:1, own:'Individual', mail:'street', n2:false, c2:false, cls:[{type:'',date:''}]},
-  ct:{type:'meals', method:'account', acct:null, period:null, filed:{}, showAll:false, ticket:72, next:null, entry:'sign', idMethod:'email', otp:false},
-  veh:{mode:'add', step:1, sec:false, method:'account', acct:null, sel:{}, conf:34},
-  ad:{acct:null},
+  ct:{type:'meals', method:'account', acct:null, period:null, filed:{}, showAll:false, ticket:72, next:null, entry:'sign', idMethod:'email', otp:false, forceAccess:false},
+  veh:{mode:'add', step:1, sec:false, method:'account', acct:null, sel:{}, conf:34, forceAccess:false},
+  ad:{acct:null, forceAccess:false},
   pc:{method:'owner', roll:'current', q:'', rows:null, sort:{k:'name',dir:1}, page:1, size:10, sel:null},
   done:null, activity:[], reqNo:1043
 };
@@ -1489,7 +1489,9 @@ function render(v){
   if(!views.some(x=>x.dataset.view===v) || v==='home') v=DEFAULT_VIEW;
   if(!termsOk()){ openTerms(v); if(location.hash!=='#'+DEFAULT_VIEW) history.replaceState(null,'','#'+DEFAULT_VIEW); v=DEFAULT_VIEW; }
   const fn=RENDER[v];
-  if(fn && fn()===false){ go(v==='done'?DEFAULT_VIEW:v.split('-')[0]); return; }
+  const r=fn?fn():undefined;
+  if(r===false){ go(v==='done'?DEFAULT_VIEW:v.split('-')[0]); return; }
+  if(r==='nav') return;
   views.forEach(x=>x.hidden=x.dataset.view!==v);
   setNav(v, true);
   closeSide();
@@ -1566,10 +1568,11 @@ document.addEventListener('keydown',e=>{
 });
 function applyPreset(p){
   const [mod,arg]=p.split(':');
-  if(mod==='bl'){ S.bl.act=arg; S.bl.found=null; S.bl.biz=null; S.bl.nvSent=null; go('bl'); }
-  else if(mod==='ct'){ S.ct.type=arg; S.ct.next=null; S.ct.acct=null; go('ct'); }
-  else if(mod==='veh'){ S.veh.mode=arg; go('veh'); }
+  if(mod==='bl'){ S.bl.act=arg; S.bl.found=null; S.bl.biz=null; S.bl.nvSent=null; S.bl.forceAccess=false; go('bl'); }
+  else if(mod==='ct'){ S.ct.type=arg; S.ct.next=null; S.ct.acct=null; S.ct.forceAccess=false; go('ct'); }
+  else if(mod==='veh'){ S.veh.mode=arg; S.veh.forceAccess=false; go('veh'); }
   else if(mod==='pc'){ S.pc.method=arg; go('pc'); }
+  else if(mod==='addr'){ S.ad.forceAccess=false; go('addr'); }
   else go(mod);
 }
 
@@ -1608,15 +1611,23 @@ document.addEventListener('click',e=>{
     alert('Account help is not part of this demo. Use Sign in to continue.');
   }
 });
+function blDefaultBiz(){ return BUSINESSES[S.bl.act==='renew'?0:1]; }
 RENDER.bl=()=>{
-  const isNew=S.bl.act==='new', b=S.bl.found;
+  const isNew=S.bl.act==='new';
+  let b=S.bl.found;
+  if(!isNew && !b && S.user && !S.bl.forceAccess){
+    const biz=blDefaultBiz();
+    if(S.bl.act==='renew' && biz.filed){ S.bl.biz=biz; S.bl.found=biz; b=biz; }
+    else { blProceed(biz); return 'nav'; }
+  }
   $('#bl-h1').textContent=isNew?'New application':(BL_TITLES[S.bl.act]||'Business license');
   $('#bl-access').hidden=isNew||!!b;
   $('#bl-found').hidden=isNew||!b;
   $('#bl-newstart').hidden=!isNew;
   $('#bl-msg').innerHTML=''; $('#bl-found-msg').innerHTML=''; $('#bl-search-msg').innerHTML='';
   if(!isNew && !b){
-    setBlEntry(S.bl.entry||'sign');
+    const entry=(S.user||S.bl.forceAccess)?'search':(S.bl.entry||'sign');
+    setBlEntry(entry);
     blIdTabs(S.bl.idMethod||'email');
     blSearchTabs(S.bl.method==='bid'?'bid':'account');
     showPanels($('#bl-sign-body'), S.bl.idMethod||'email');
@@ -1631,7 +1642,7 @@ RENDER.bl=()=>{
   if(isNew){ $('#nv-step1').hidden=!!S.bl.nvSent; $('#nv-step2').hidden=!S.bl.nvSent; }
 };
 function blProceed(biz){
-  S.bl.biz=biz; S.bl.found=biz;
+  S.bl.forceAccess=false; S.bl.biz=biz; S.bl.found=biz;
   if(S.bl.act==='renew'){
     if(biz.filed){ banner($('#bl-found').hidden?$('#bl-msg'):$('#bl-found-msg'),'warn','Renewal already filed for this account.',payBtn()); RENDER.bl(); return; }
     S.bl.receipts={}; S.bl.extra=[]; go('bl-renew');
@@ -1643,9 +1654,8 @@ function blSignIn(){
     if(code && code!=='246810'){ banner($('#bl-msg'),'bad','Enter the 6-digit code from your email.'); return false; }
     if(!code){ banner($('#bl-msg'),'bad','Enter the 6-digit code from your email.'); return false; }
   }
-  S.user={...USER}; S.filerEdit={}; paintUser();
-  const biz=BUSINESSES[S.bl.act==='renew'?0:1];
-  lookupOk('bl'); blProceed(biz); return true;
+  S.user={...USER}; S.filerEdit={}; S.bl.forceAccess=false; paintUser();
+  lookupOk('bl'); blProceed(blDefaultBiz()); return true;
 }
 function blSearch(){
   if(lockedOut('bl',$('#bl-search-msg'))) return;
@@ -1661,7 +1671,7 @@ function blSearch(){
   lookupOk('bl'); blProceed(biz);
 }
 $('#bl-go').addEventListener('click',()=>{ if(S.bl.found) blProceed(S.bl.found); });
-$('#bl-forget').addEventListener('click',()=>{ S.bl.found=null; RENDER.bl(); });
+$('#bl-forget').addEventListener('click',()=>{ S.bl.found=null; S.bl.biz=null; S.bl.forceAccess=true; setBlEntry('search'); RENDER.bl(); });
 $('#bl-form').addEventListener('submit',e=>{
   e.preventDefault();
   if(S.bl.entry==='search') blSearch(); else blSignIn();
@@ -1898,14 +1908,16 @@ function setCtEntry(mode){
 }
 $('#ct-entry-tabs').addEventListener('click',e=>{ const b=e.target.closest('[data-entry]'); if(!b) return; setCtEntry(b.dataset.entry); });
 RENDER.ct=()=>{
-  const a=S.ct.acct;
+  let a=S.ct.acct;
+  if(!a && S.user && !S.ct.forceAccess){ ctAfterFind(CT_ACCOUNTS[0]); return 'nav'; }
   const t=ctType();
   $('#ct-h1').textContent=S.ct.next==='info'?'Change business information':t.name;
   $('#ct-access').hidden=!!a;
   $('#ct-found').hidden=!a;
   $('#ct-msg').innerHTML=''; $('#ct-search-msg').innerHTML='';
   if(!a){
-    setCtEntry(S.ct.entry||'sign');
+    const entry=(S.user||S.ct.forceAccess)?'search':(S.ct.entry||'sign');
+    setCtEntry(entry);
     ctIdTabs(S.ct.idMethod||'email');
     ctSearchTabs(S.ct.method==='bid'?'bid':'account');
     showPanels($('#ct-sign-body'), S.ct.idMethod||'email');
@@ -1916,7 +1928,7 @@ RENDER.ct=()=>{
   }
 };
 function ctAfterFind(a){
-  S.ct.acct=a; S.ct.period=null;
+  S.ct.forceAccess=false; S.ct.acct=a; S.ct.period=null;
   if(S.ct.next==='info'){ S.ct.next=null; go('ct-info'); } else go('ct-file');
 }
 function ctSignIn(){
@@ -1925,7 +1937,7 @@ function ctSignIn(){
     if(!code){ banner($('#ct-msg'),'bad','Enter the 6-digit code from your email.'); return; }
     if(code!=='246810'){ banner($('#ct-msg'),'bad','Enter the 6-digit code from your email.'); return; }
   }
-  S.user={...USER}; S.filerEdit={}; paintUser();
+  S.user={...USER}; S.filerEdit={}; S.ct.forceAccess=false; paintUser();
   lookupOk('ct'); ctAfterFind(CT_ACCOUNTS[0]);
 }
 function ctSearch(){
@@ -1940,7 +1952,7 @@ function ctSearch(){
   lookupOk('ct'); ctAfterFind(a);
 }
 $('#ct-go').addEventListener('click',()=>{ S.ct.period=null; go('ct-file'); });
-$('#ct-forget').addEventListener('click',()=>{ S.ct.acct=null; RENDER.ct(); });
+$('#ct-forget').addEventListener('click',()=>{ S.ct.acct=null; S.ct.forceAccess=true; setCtEntry('search'); RENDER.ct(); });
 $('#ct-form').addEventListener('submit',e=>{
   e.preventDefault();
   if(S.ct.entry==='search') ctSearch(); else ctSignIn();
@@ -1953,7 +1965,10 @@ const CI_FIELDS=[
 ];
 let ciForm=null;
 RENDER['ct-info']=()=>{
-  if(!S.ct.acct){ S.ct.next='info'; return false; }
+  if(!S.ct.acct){
+    if(S.user && !S.ct.forceAccess){ S.ct.acct=CT_ACCOUNTS[0]; }
+    else { S.ct.next='info'; return false; }
+  }
   S.ct.next=null;
   $('#ci-name').textContent=S.ct.acct.name;
   ciForm=diffForm({grid:$('#ci-grid'),diffEl:$('#ci-diff'),countEl:$('#ci-count'),fields:CI_FIELDS,cur:S.ct.acct.info,prefix:'ci'});
@@ -2128,7 +2143,7 @@ function vrLeft(){
     if(!v.value.trim()) v.value=S.veh.method==='account'?'4471':'demo-password';
     const a=VEH_ACCOUNTS.find(x=>matchKey(x,n.value)&&(S.veh.method==='password'||x.acct===v.value.trim()));
     if(!a){ lookupFail('vr',$('#vr-msg'),'Invalid name or account number.'); return; }
-    lookupOk('vr'); S.veh.acct=a; S.veh.sel={}; vrLeft(); vrRight();
+    lookupOk('vr'); S.veh.forceAccess=false; S.veh.acct=a; S.veh.sel={}; vrLeft(); vrRight();
   });
 }
 function vrRight(){
@@ -2149,7 +2164,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.vd) S.veh.sel[t.dataset.vd].date=t.value;
 });
 document.addEventListener('click',e=>{
-  if(e.target.closest('#vr-change')){ S.veh.acct=null; vrLeft(); vrRight(); return; }
+  if(e.target.closest('#vr-change')){ S.veh.acct=null; S.veh.forceAccess=true; vrLeft(); vrRight(); return; }
   if(e.target.closest('#vr-submit')){
     const a=S.veh.acct, ids=Object.keys(S.veh.sel); if(!ids.length) return;
     const gone=a.vehicles.filter(v=>ids.includes(v.id));
@@ -2166,7 +2181,11 @@ RENDER.veh=()=>{
   const add=S.veh.mode==='add';
   $('#veh-h1').textContent=add?'Register a new vehicle':'Remove a vehicle';
   $('#veh-add').hidden=!add; $('#veh-rm').hidden=add;
-  if(add) vaGo(S.veh.step||1); else { vrLeft(); vrRight(); }
+  if(add) vaGo(S.veh.step||1);
+  else {
+    if(!S.veh.acct && S.user && !S.veh.forceAccess){ S.veh.acct=VEH_ACCOUNTS[0]; S.veh.sel={}; }
+    vrLeft(); vrRight();
+  }
 };
 
 /* ADDRESS CHANGE (personal property) */
@@ -2205,7 +2224,7 @@ function adLeft(){
     if(!p.value) p.value='demo-password';
     const a=PP_ACCOUNTS.find(x=>matchKey(x,n.value));
     if(!a){ lookupFail('ad',$('#ad-msg'),'Invalid last name or password.'); return; }
-    lookupOk('ad'); S.ad.acct=a; adLeft(); adRight();
+    lookupOk('ad'); S.ad.forceAccess=false; S.ad.acct=a; adLeft(); adRight();
   });
 }
 function adRight(){
@@ -2218,7 +2237,7 @@ function adRight(){
   adForm=diffForm({grid:$('#ad-grid'),diffEl:$('#ad-diff'),countEl:$('#ad-count'),fields:AD_FIELDS,cur:a.addr,prefix:'adf'});
 }
 document.addEventListener('click',e=>{
-  if(e.target.closest('#ad-change')){ S.ad.acct=null; adLeft(); adRight(); return; }
+  if(e.target.closest('#ad-change')){ S.ad.acct=null; S.ad.forceAccess=true; adLeft(); adRight(); return; }
   if(e.target.closest('#ad-reset')){ adForm&&adForm.reset(); return; }
   if(e.target.closest('#ad-submit')){
     const a=S.ad.acct, ch=adForm.compute();
@@ -2229,7 +2248,10 @@ document.addEventListener('click',e=>{
       actions:[{id:'back',label:'Done',run:()=>go(DEFAULT_VIEW)},{id:'print',label:'Print',icon:'printer',primary:true,run:()=>window.print()}]});
   }
 });
-RENDER.addr=()=>{ adLeft(); adRight(); };
+RENDER.addr=()=>{
+  if(!S.ad.acct && S.user && !S.ad.forceAccess) S.ad.acct=PP_ACCOUNTS[0];
+  adLeft(); adRight();
+};
 
 /* PROPERTY CARDS */
 const PC_PH={owner:'Last name first, e.g. Walsh',map:'e.g. 44 87',street:'e.g. Military',account:'e.g. 43110001'};
@@ -2357,10 +2379,18 @@ $('#si-form').addEventListener('submit',e=>{
     if(!code || code!=='246810'){ alert('Enter the 6-digit code from your email.'); return; }
   }
   S.user={...USER}; S.filerEdit={};
+  S.bl.forceAccess=false; S.ct.forceAccess=false; S.veh.forceAccess=false; S.ad.forceAccess=false;
   $('#signin').hidden=true; paintUser();
   render(location.hash.slice(1)||DEFAULT_VIEW);
 });
-$('#signout').addEventListener('click',()=>{ S.user=null; S.filerEdit={}; closePops(); paintUser(); render(location.hash.slice(1)||DEFAULT_VIEW); });
+$('#signout').addEventListener('click',()=>{
+  S.user=null; S.filerEdit={};
+  S.bl.found=null; S.bl.biz=null; S.bl.forceAccess=false;
+  S.ct.acct=null; S.ct.forceAccess=false;
+  S.veh.acct=null; S.veh.forceAccess=false;
+  S.ad.acct=null; S.ad.forceAccess=false;
+  closePops(); paintUser(); render(location.hash.slice(1)||DEFAULT_VIEW);
+});
 function paintUser(){
   const u=S.user;
   $('#signin-btn').hidden=!!u; $('#profile').hidden=!u;
