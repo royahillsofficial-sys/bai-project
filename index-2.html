@@ -604,7 +604,6 @@ select.in{appearance:none; -webkit-appearance:none; padding-right:30px; backgrou
       </div>
     </div>
     <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch to dark mode"><svg data-ic="moon"></svg></button>
-    <button type="button" class="btn btn-s" id="signin-btn">Sign in</button>
     <div class="rel" id="profile" hidden>
       <button type="button" class="prof" id="prof-btn" aria-expanded="false" aria-controls="prof-pop"><span class="av" id="prof-av">KC</span><span class="prof-n" id="prof-n">Keith Cornelison</span><svg data-ic="chevD"></svg></button>
       <div class="pop" id="prof-pop" hidden>
@@ -2365,7 +2364,6 @@ function openSignin(){
   siTabs('email'); hydrate($('#signin')); setTimeout(()=>$('#si-email').focus(),30);
 }
 function closeSignin(){ if($('#signin').hidden) return; $('#signin').hidden=true; if(lastFocus) lastFocus.focus(); }
-$('#signin-btn').addEventListener('click',openSignin);
 $('#signin').addEventListener('click',e=>{ if(e.target.id==='signin'||e.target.closest('[data-close]')) closeSignin(); });
 const siOtpBtn=$('#si-otp-btn');
 if(siOtpBtn) siOtpBtn.addEventListener('click',()=>{
@@ -2393,7 +2391,7 @@ $('#signout').addEventListener('click',()=>{
 });
 function paintUser(){
   const u=S.user;
-  $('#signin-btn').hidden=!!u; $('#profile').hidden=!u;
+  $('#profile').hidden=!u;
   if(u){ $('#prof-av').textContent=initials(u.name); $('#prof-n').textContent=u.name; $('#pop-name').textContent=u.name; $('#pop-email').textContent=u.email; }
 }
 
